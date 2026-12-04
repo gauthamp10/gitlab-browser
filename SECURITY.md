@@ -33,7 +33,8 @@ with a random 12-byte nonce before being written. The stored payload looks like:
 
 ## Token Transmission
 
-PATs are transmitted **exclusively via the `PRIVATE-TOKEN` HTTP request header**.
+PATs are transmitted **exclusively via the `Authorization: Bearer` HTTP request header**.
+GitLab treats it like `PRIVATE-TOKEN`, and anti-bot proxies such as Anubis only exempt requests carrying `Authorization`.
 
 Archive downloads previously used a `?private_token=` query parameter, which
 exposed the token in browser history, nginx access logs (`$request`), and

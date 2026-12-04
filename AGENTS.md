@@ -91,7 +91,7 @@ These were the result of a full security audit. Do not regress them.
 1. **Never put `err.message` from API responses into React state/DOM.** Use `err.status` (a number) to select a hardcoded string instead.
 2. **Never interpolate the `host` input into href attributes.** Use `new URL(host).origin` (URL-parser output) for links.
 3. **`safeExternalHref(url)`** (`src/utils/safeHref.ts`) — use for any API-sourced URL going into `href` or `img src`.
-4. **PAT must never appear in URL query strings.** Always use the `PRIVATE-TOKEN` header. File downloads use `fetchBlob()` + `URL.createObjectURL()`.
+4. **PAT must never appear in URL query strings.** Always use the `Authorization: Bearer` header (not `PRIVATE-TOKEN`: anti-bot proxies such as Anubis only let `Authorization` through). File downloads use `fetchBlob()` + `URL.createObjectURL()`.
 5. **CSP, HSTS, X-Frame-Options** are set in `nginx-vhost.conf`. Do not weaken them.
 6. **`nginx.conf`** runs nginx as non-root, uses `/tmp` for pid/temp files.
 
@@ -131,13 +131,13 @@ docker run --rm -v $(pwd):/app -w /app node:20-alpine \
   sh -c "node_modules/.bin/tsc --noEmit && node_modules/.bin/vite build"
 ```
 
-**130 tests** across 8 test files. Always run tests before pushing. All must pass.
+**137 tests** across 8 test files. Always run tests before pushing. All must pass.
 
 Test files:
 - `src/__tests__/utils/url.test.ts` — 33 tests
 - `src/__tests__/utils/crypto.test.ts` — 16 tests
 - `src/__tests__/security/safeHref.test.ts` — 15 tests
-- `src/__tests__/api/client.test.ts` — 19 tests
+- `src/__tests__/api/client.test.ts` — 24 tests
 - `src/__tests__/store/auth.test.ts` — 12 tests
 - `src/__tests__/components/JobLog.test.tsx` — 10 tests
 - `src/__tests__/components/Login.test.tsx` — 12 tests
@@ -164,7 +164,7 @@ Workflows in `.github/workflows/`:
 
 | File | What it does |
 |---|---|
-| `ci.yml` | TypeScript check, ESLint, Vitest (130 tests) |
+| `ci.yml` | TypeScript check, ESLint, Vitest (137 tests) |
 | `security.yml` | `npm audit`, gitleaks secret scan, dependency review |
 | `codeql.yml` | CodeQL static analysis (JavaScript/TypeScript) |
 | `release.yml` | Builds and pushes Docker image on tag |
