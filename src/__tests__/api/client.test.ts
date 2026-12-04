@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createApiClient, ApiError } from '../../api/client';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -45,16 +45,36 @@ describe('createApiClient — base URL', () => {
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
-// request — PRIVATE-TOKEN header
+// request — Authorization header
 // ─────────────────────────────────────────────────────────────────────────────
 describe('createApiClient.request — token header', () => {
-  it('always sends PRIVATE-TOKEN in the request header', async () => {
+  it('sends the token as a Bearer Authorization header', async () => {
     const fetchMock = makeFetch(200, { id: 1 });
     vi.stubGlobal('fetch', fetchMock);
     const client = createApiClient({ host: HOST, token: TOKEN });
     await client.request('/projects/1');
     const [, init] = fetchMock.mock.calls[0];
-    expect((init as RequestInit & { headers: Record<string, string> }).headers['PRIVATE-TOKEN']).toBe(TOKEN);
+    const headers = (init as RequestInit & { headers: Record<string, string> }).headers;
+    expect(headers.Authorization).toBe(`Bearer ${TOKEN}`);
+    expect(headers['PRIVATE-TOKEN']).toBeUndefined();
+  });
+
+  it('omits Content-Type on bodiless requests', async () => {
+    const fetchMock = makeFetch(200, { id: 1 });
+    vi.stubGlobal('fetch', fetchMock);
+    const client = createApiClient({ host: HOST, token: TOKEN });
+    await client.request('/projects/1');
+    const [, init] = fetchMock.mock.calls[0];
+    expect((init as RequestInit & { headers: Record<string, string> }).headers['Content-Type']).toBeUndefined();
+  });
+
+  it('sends Content-Type: application/json when there is a body', async () => {
+    const fetchMock = makeFetch(200, { id: 1 });
+    vi.stubGlobal('fetch', fetchMock);
+    const client = createApiClient({ host: HOST, token: TOKEN });
+    await client.request('/projects', { method: 'POST', body: '{}' });
+    const [, init] = fetchMock.mock.calls[0];
+    expect((init as RequestInit & { headers: Record<string, string> }).headers['Content-Type']).toBe('application/json');
   });
 
   it('never embeds the token in the URL query string', async () => {
@@ -192,13 +212,13 @@ describe('createApiClient.requestPaged — pagination', () => {
 // fetchBlob — token header, no token in URL
 // ─────────────────────────────────────────────────────────────────────────────
 describe('createApiClient.fetchBlob', () => {
-  it('sends PRIVATE-TOKEN header', async () => {
+  it('sends the Bearer Authorization header', async () => {
     const fetchMock = makeFetch(200, 'binary-data');
     vi.stubGlobal('fetch', fetchMock);
     const client = createApiClient({ host: HOST, token: TOKEN });
     await client.fetchBlob('/projects/1/repository/archive.zip', { ref: 'main' });
     const [, init] = fetchMock.mock.calls[0];
-    expect((init as RequestInit & { headers: Record<string, string> }).headers['PRIVATE-TOKEN']).toBe(TOKEN);
+    expect((init as RequestInit & { headers: Record<string, string> }).headers.Authorization).toBe(`Bearer ${TOKEN}`);
   });
 
   it('does NOT include private_token in the URL', async () => {
@@ -216,5 +236,59 @@ describe('createApiClient.fetchBlob', () => {
     await expect(
       client.fetchBlob('/projects/1/repository/archive.zip')
     ).rejects.toMatchObject({ status: 403 });
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// non-JSON responses (e.g. an anti-bot challenge page served with HTTP 200)
+// ─────────────────────────────────────────────────────────────────────────────
+describe('createApiClient — non-JSON 200 responses', () => {
+  it('request throws ApiError 502 on an HTML 200', async () => {
+    vi.stubGlobal('fetch', makeFetch(200, '<!doctype html>', { 'content-type': 'text/html; charset=utf-8' }));
+    const client = createApiClient({ host: HOST, token: TOKEN });
+    await expect(client.request('/user')).rejects.toMatchObject({ name: 'ApiError', status: 502 });
+  });
+
+  it('requestPaged throws ApiError 502 on an HTML 200', async () => {
+    vi.stubGlobal('fetch', makeFetch(200, '<!doctype html>', { 'content-type': 'text/html' }));
+    const client = createApiClient({ host: HOST, token: TOKEN });
+    await expect(client.requestPaged('/projects')).rejects.toMatchObject({ name: 'ApiError', status: 502 });
+  });
+
+  it('accepts application/json responses', async () => {
+    vi.stubGlobal('fetch', makeFetch(200, { id: 1 }, { 'content-type': 'application/json' }));
+    const client = createApiClient({ host: HOST, token: TOKEN });
+    await expect(client.request('/user')).resolves.toEqual({ id: 1 });
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// same-origin proxy (VITE_GITLAB_PROXY_HOST)
+// ─────────────────────────────────────────────────────────────────────────────
+describe('resolveApiBase — proxied host', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  });
+
+  async function loadWithProxy(proxyHost: string) {
+    vi.stubEnv('VITE_GITLAB_PROXY_HOST', proxyHost);
+    vi.resetModules();
+    return import('../../api/client');
+  }
+
+  it('routes the proxied host through the current origin', async () => {
+    const { resolveApiBase } = await loadWithProxy('https://proxied.example.org/');
+    expect(resolveApiBase('https://proxied.example.org')).toBe(`${window.location.origin}/api/v4`);
+  });
+
+  it('leaves other hosts direct', async () => {
+    const { resolveApiBase } = await loadWithProxy('https://proxied.example.org');
+    expect(resolveApiBase('https://gitlab.com/')).toBe('https://gitlab.com/api/v4');
+  });
+
+  it('is direct when no proxy host is configured', async () => {
+    const { resolveApiBase } = await loadWithProxy('');
+    expect(resolveApiBase('https://proxied.example.org')).toBe('https://proxied.example.org/api/v4');
   });
 });

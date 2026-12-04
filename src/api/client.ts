@@ -56,14 +56,33 @@ export interface PagedResult<T> {
   pagination: PaginationMeta;
 }
 
-export function createApiClient(config: ApiConfig) {
-  const base = `${config.host.replace(/\/$/, '')}/api/v4`;
+// GitLab host reached through the same-origin /api/v4 reverse proxy instead of directly.
+const PROXIED_HOST = (import.meta.env.VITE_GITLAB_PROXY_HOST ?? '').replace(/\/$/, '');
 
-  // Only attach the PRIVATE-TOKEN header when a token is configured.
+export function resolveApiBase(host: string): string {
+  const h = host.replace(/\/$/, '');
+  const origin = PROXIED_HOST && h === PROXIED_HOST ? window.location.origin : h;
+  return `${origin}/api/v4`;
+}
+
+// An intermediary (e.g. an anti-bot challenge) can answer 200 with an HTML page.
+function assertJson(res: Response): void {
+  const type = res.headers.get('content-type');
+  if (type && !type.includes('json')) throw new ApiError(502, 'Unexpected non-JSON response');
+}
+
+export function createApiClient(config: ApiConfig) {
+  const base = resolveApiBase(config.host);
+
+  // Bearer rather than PRIVATE-TOKEN: some proxies (Anubis) only let Authorization through.
   function authHeaders(extra: Record<string, string> = {}): Record<string, string> {
     return config.token
-      ? { 'PRIVATE-TOKEN': config.token, ...extra }
+      ? { Authorization: `Bearer ${config.token}`, ...extra }
       : extra;
+  }
+
+  function jsonHeaders(init: RequestInit, extra: Record<string, string>): Record<string, string> {
+    return authHeaders(init.body ? { 'Content-Type': 'application/json', ...extra } : extra);
   }
 
   async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
@@ -72,10 +91,7 @@ export function createApiClient(config: ApiConfig) {
 
     const res = await fetch(url, {
       ...init,
-      headers: {
-        'Content-Type': 'application/json',
-        ...authHeaders(headers),
-      },
+      headers: jsonHeaders(init, headers),
     });
 
     if (!res.ok) {
@@ -88,6 +104,7 @@ export function createApiClient(config: ApiConfig) {
     }
 
     if (res.status === 204) return undefined as T;
+    assertJson(res);
     return res.json() as Promise<T>;
   }
 
@@ -97,10 +114,7 @@ export function createApiClient(config: ApiConfig) {
 
     const res = await fetch(url, {
       ...init,
-      headers: {
-        'Content-Type': 'application/json',
-        ...authHeaders(headers),
-      },
+      headers: jsonHeaders(init, headers),
     });
 
     if (!res.ok) {
@@ -112,6 +126,7 @@ export function createApiClient(config: ApiConfig) {
       throw new ApiError(res.status, message);
     }
 
+    assertJson(res);
     const links = parseLinkHeader(res.headers.get('link'));
     const nextUrl = links.next ?? null;
 

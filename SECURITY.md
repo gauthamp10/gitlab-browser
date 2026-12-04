@@ -33,7 +33,12 @@ with a random 12-byte nonce before being written. The stored payload looks like:
 
 ## Token Transmission
 
-PATs are transmitted **exclusively via the `PRIVATE-TOKEN` HTTP request header**.
+PATs are transmitted **exclusively via the `Authorization: Bearer` HTTP request header**.
+GitLab treats it like `PRIVATE-TOKEN`, and anti-bot proxies such as Anubis only exempt requests carrying `Authorization`.
+
+When `GITLAB_PROXY_HOST` is set, API calls to that host go through the app's own nginx (`/api/v4/`).
+The proxy forwards `Authorization` unchanged, strips `Cookie`, `Origin` and `Referer`, drops upstream `Set-Cookie`,
+verifies the upstream TLS certificate, and is pinned to a single upstream. The default access log format records no request headers.
 
 Archive downloads previously used a `?private_token=` query parameter, which
 exposed the token in browser history, nginx access logs (`$request`), and

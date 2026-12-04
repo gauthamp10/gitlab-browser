@@ -137,6 +137,20 @@ server {
 
 Or serve the static files directly from the built `dist/` directory — just ensure your web server is configured to fall back to `index.html` for all routes (SPA fallback).
 
+### GitLab instances that block browser requests
+
+Some instances challenge the browser's CORS preflight (e.g. behind an [Anubis](https://github.com/TecharoHQ/anubis) anti-bot proxy) or do not allow cross-origin API calls, so the app cannot reach them directly.
+Set the host once and its API calls go through the app's own origin (`/api/v4`), proxied by nginx:
+
+```bash
+# .env — read by `npm run dev` and by `docker compose build`
+VITE_GITLAB_PROXY_HOST=https://gitlab.example.org
+```
+
+With plain Docker: `docker build --build-arg GITLAB_PROXY_HOST=https://gitlab.example.org -t gitlab-browser .`
+
+Without this setting nothing changes: every instance is called directly from the browser.
+
 ### HTTPS
 
 Wrap the Docker container behind a reverse proxy (Nginx, Traefik, Caddy) that terminates TLS. The app itself only needs to serve plain HTTP internally.
@@ -175,8 +189,8 @@ GitLab Browser is designed with a security-first approach to Personal Access Tok
 **Token protection**
 - PATs are encrypted at rest using **AES-GCM-256 (WebCrypto)** — `localStorage` never contains a plaintext token
 - The encryption key is stored only in `sessionStorage` and is gone when the browser session ends, so encrypted blobs are useless after a restart
-- Tokens are transmitted exclusively via the `PRIVATE-TOKEN` request header — they never appear in URLs, browser history, or server logs
-- All API calls go directly from your browser to your GitLab instance; no third-party server ever receives your token
+- Tokens are transmitted exclusively via the `Authorization: Bearer` request header — they never appear in URLs, browser history, or server logs
+- API calls go directly from your browser to your GitLab instance, or through this app's own nginx for the host set in `GITLAB_PROXY_HOST`; no third-party server ever receives your token
 - Token revocation is instant — delete the token from GitLab's settings page and access is removed immediately
 
 **Browser hardening**

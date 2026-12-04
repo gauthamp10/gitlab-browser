@@ -91,11 +91,22 @@ These were the result of a full security audit. Do not regress them.
 1. **Never put `err.message` from API responses into React state/DOM.** Use `err.status` (a number) to select a hardcoded string instead.
 2. **Never interpolate the `host` input into href attributes.** Use `new URL(host).origin` (URL-parser output) for links.
 3. **`safeExternalHref(url)`** (`src/utils/safeHref.ts`) — use for any API-sourced URL going into `href` or `img src`.
-4. **PAT must never appear in URL query strings.** Always use the `PRIVATE-TOKEN` header. File downloads use `fetchBlob()` + `URL.createObjectURL()`.
+4. **PAT must never appear in URL query strings.** Always use the `Authorization: Bearer` header (not `PRIVATE-TOKEN`: anti-bot proxies such as Anubis only let `Authorization` through). File downloads use `fetchBlob()` + `URL.createObjectURL()`.
 5. **CSP, HSTS, X-Frame-Options** are set in `nginx-vhost.conf`. Do not weaken them.
 6. **`nginx.conf`** runs nginx as non-root, uses `/tmp` for pid/temp files.
 
 Security implementation details: `SECURITY.md`
+
+---
+
+## Same-origin GitLab proxy (optional)
+
+Some instances (e.g. behind an Anubis anti-bot proxy) challenge the CORS preflight, so the browser cannot call them directly.
+
+- `VITE_GITLAB_PROXY_HOST` names one such host. `resolveApiBase()` (`src/api/client.ts`) then sends its API calls to `${window.location.origin}/api/v4`. Unset = unchanged behaviour.
+- Production: the Docker build arg `GITLAB_PROXY_HOST` renders `nginx-gitlab-proxy.conf.template` into `/etc/nginx/snippets/`. Dev/preview: the Vite `server.proxy`.
+- The proxy path must stay `/api/v4/` with a URI-less `proxy_pass`: rewriting the path makes nginx decode `%2F` in file paths. Keep `location ^~` so the static-asset and hidden-file regex locations do not catch API paths.
+- Vitest forces `VITE_GITLAB_PROXY_HOST` to empty so a local `.env` does not change test results.
 
 ---
 
@@ -131,13 +142,13 @@ docker run --rm -v $(pwd):/app -w /app node:20-alpine \
   sh -c "node_modules/.bin/tsc --noEmit && node_modules/.bin/vite build"
 ```
 
-**130 tests** across 8 test files. Always run tests before pushing. All must pass.
+**140 tests** across 8 test files. Always run tests before pushing. All must pass.
 
 Test files:
 - `src/__tests__/utils/url.test.ts` — 33 tests
 - `src/__tests__/utils/crypto.test.ts` — 16 tests
 - `src/__tests__/security/safeHref.test.ts` — 15 tests
-- `src/__tests__/api/client.test.ts` — 19 tests
+- `src/__tests__/api/client.test.ts` — 27 tests
 - `src/__tests__/store/auth.test.ts` — 12 tests
 - `src/__tests__/components/JobLog.test.tsx` — 10 tests
 - `src/__tests__/components/Login.test.tsx` — 12 tests
@@ -164,7 +175,7 @@ Workflows in `.github/workflows/`:
 
 | File | What it does |
 |---|---|
-| `ci.yml` | TypeScript check, ESLint, Vitest (130 tests) |
+| `ci.yml` | TypeScript check, ESLint, Vitest (140 tests) |
 | `security.yml` | `npm audit`, gitleaks secret scan, dependency review |
 | `codeql.yml` | CodeQL static analysis (JavaScript/TypeScript) |
 | `release.yml` | Builds and pushes Docker image on tag |

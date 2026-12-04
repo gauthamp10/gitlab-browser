@@ -7,6 +7,10 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --legacy-peer-deps
 
+# GitLab host served through the same-origin /api/v4 proxy (empty = no proxy)
+ARG GITLAB_PROXY_HOST=
+ENV VITE_GITLAB_PROXY_HOST=$GITLAB_PROXY_HOST
+
 # Copy source and build
 COPY . .
 RUN npm run build
@@ -21,6 +25,16 @@ COPY nginx.conf /etc/nginx/nginx.conf
 
 # Server block (vhost)
 COPY nginx-vhost.conf /etc/nginx/conf.d/default.conf
+
+# Render the proxy location only when a host is set; trailing slash stripped so nginx forwards the raw URI
+ARG GITLAB_PROXY_HOST=
+COPY nginx-gitlab-proxy.conf.template /tmp/gitlab-proxy.conf.template
+RUN mkdir -p /etc/nginx/snippets \
+ && if [ -n "$GITLAB_PROXY_HOST" ]; then \
+      GITLAB_PROXY_HOST="${GITLAB_PROXY_HOST%/}" envsubst '${GITLAB_PROXY_HOST}' \
+        < /tmp/gitlab-proxy.conf.template > /etc/nginx/snippets/gitlab-proxy.conf; \
+    fi \
+ && rm /tmp/gitlab-proxy.conf.template
 
 # Copy built assets and set ownership for the nginx user
 COPY --from=builder /app/dist /usr/share/nginx/html
