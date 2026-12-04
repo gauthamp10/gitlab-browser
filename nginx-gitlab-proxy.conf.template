@@ -1,0 +1,18 @@
+# Same-origin GitLab API proxy: the browser never sends a CORS preflight to the upstream.
+location ^~ /api/v4/ {
+    # No URI part on purpose: the raw request URI is forwarded, so %2F-encoded file paths survive.
+    proxy_pass ${GITLAB_PROXY_HOST};
+
+    proxy_ssl_server_name        on;
+    proxy_ssl_verify             on;
+    proxy_ssl_trusted_certificate /etc/ssl/certs/ca-certificates.crt;
+
+    # Only the Authorization header carries identity; never relay or receive cookies.
+    proxy_set_header Cookie  "";
+    proxy_set_header Origin  "";
+    proxy_set_header Referer "";
+    proxy_hide_header Set-Cookie;
+
+    client_max_body_size 50m;
+    proxy_read_timeout   120s;
+}

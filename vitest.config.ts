@@ -7,6 +7,8 @@ export default defineConfig({
     environment: 'jsdom',
     globals: true,
     setupFiles: ['./src/test/setup.ts'],
+    // Keep tests independent of a local .env proxy setup.
+    env: { VITE_GITLAB_PROXY_HOST: '' },
     coverage: {
       provider: 'v8',
       reporter: ['text', 'lcov'],

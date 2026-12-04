@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createApiClient, ApiError } from '../../api/client';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -259,5 +259,36 @@ describe('createApiClient — non-JSON 200 responses', () => {
     vi.stubGlobal('fetch', makeFetch(200, { id: 1 }, { 'content-type': 'application/json' }));
     const client = createApiClient({ host: HOST, token: TOKEN });
     await expect(client.request('/user')).resolves.toEqual({ id: 1 });
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// same-origin proxy (VITE_GITLAB_PROXY_HOST)
+// ─────────────────────────────────────────────────────────────────────────────
+describe('resolveApiBase — proxied host', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  });
+
+  async function loadWithProxy(proxyHost: string) {
+    vi.stubEnv('VITE_GITLAB_PROXY_HOST', proxyHost);
+    vi.resetModules();
+    return import('../../api/client');
+  }
+
+  it('routes the proxied host through the current origin', async () => {
+    const { resolveApiBase } = await loadWithProxy('https://proxied.example.org/');
+    expect(resolveApiBase('https://proxied.example.org')).toBe(`${window.location.origin}/api/v4`);
+  });
+
+  it('leaves other hosts direct', async () => {
+    const { resolveApiBase } = await loadWithProxy('https://proxied.example.org');
+    expect(resolveApiBase('https://gitlab.com/')).toBe('https://gitlab.com/api/v4');
+  });
+
+  it('is direct when no proxy host is configured', async () => {
+    const { resolveApiBase } = await loadWithProxy('');
+    expect(resolveApiBase('https://proxied.example.org')).toBe('https://proxied.example.org/api/v4');
   });
 });

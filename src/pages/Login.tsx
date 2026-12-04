@@ -69,7 +69,7 @@ export default function Login() {
 
   const { setAuth, setUser, instances } = useAuthStore();
 
-  const [host, setHost] = useState('https://gitlab.com');
+  const [host, setHost] = useState(import.meta.env.VITE_GITLAB_PROXY_HOST || 'https://gitlab.com');
   const [token, setToken] = useState('');
   const [showToken, setShowToken] = useState(false);
   const [loading, setLoading] = useState(false);

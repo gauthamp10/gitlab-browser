@@ -56,6 +56,15 @@ export interface PagedResult<T> {
   pagination: PaginationMeta;
 }
 
+// GitLab host reached through the same-origin /api/v4 reverse proxy instead of directly.
+const PROXIED_HOST = (import.meta.env.VITE_GITLAB_PROXY_HOST ?? '').replace(/\/$/, '');
+
+export function resolveApiBase(host: string): string {
+  const h = host.replace(/\/$/, '');
+  const origin = PROXIED_HOST && h === PROXIED_HOST ? window.location.origin : h;
+  return `${origin}/api/v4`;
+}
+
 // An intermediary (e.g. an anti-bot challenge) can answer 200 with an HTML page.
 function assertJson(res: Response): void {
   const type = res.headers.get('content-type');
@@ -63,7 +72,7 @@ function assertJson(res: Response): void {
 }
 
 export function createApiClient(config: ApiConfig) {
-  const base = `${config.host.replace(/\/$/, '')}/api/v4`;
+  const base = resolveApiBase(config.host);
 
   // Bearer rather than PRIVATE-TOKEN: some proxies (Anubis) only let Authorization through.
   function authHeaders(extra: Record<string, string> = {}): Record<string, string> {

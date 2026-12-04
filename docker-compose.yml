@@ -3,6 +3,8 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+      args:
+        GITLAB_PROXY_HOST: ${VITE_GITLAB_PROXY_HOST:-}
     container_name: glab-browser
     ports:
       - "3000:80"
