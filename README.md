@@ -175,7 +175,7 @@ GitLab Browser is designed with a security-first approach to Personal Access Tok
 **Token protection**
 - PATs are encrypted at rest using **AES-GCM-256 (WebCrypto)** — `localStorage` never contains a plaintext token
 - The encryption key is stored only in `sessionStorage` and is gone when the browser session ends, so encrypted blobs are useless after a restart
-- Tokens are transmitted exclusively via the `PRIVATE-TOKEN` request header — they never appear in URLs, browser history, or server logs
+- Tokens are transmitted exclusively via the `Authorization: Bearer` request header — they never appear in URLs, browser history, or server logs
 - All API calls go directly from your browser to your GitLab instance; no third-party server ever receives your token
 - Token revocation is instant — delete the token from GitLab's settings page and access is removed immediately
 

@@ -51,7 +51,7 @@ export function createRepositoryApi(client: GitLabApiClient) {
     getArchive: (projectId: number, ref: string, format: 'tar.gz' | 'zip' = 'tar.gz') =>
       `${client.base}/projects/${projectId}/repository/archive.${format}?ref=${encodeURIComponent(ref)}`,
 
-    // Token is sent in the PRIVATE-TOKEN header (inside fetchBlob), never in
+    // Token is sent in the Authorization header (inside fetchBlob), never in
     // the URL, so it cannot appear in browser history or server access logs.
     downloadArchive: async (
       projectId: number,
